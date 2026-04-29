@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whisper API - Speech to Text</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    background: #f5f5f5;
+    color: #1a1a1a;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+  .container {
+    width: 100%;
+    max-width: 640px;
+  }
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+  .subtitle {
+    color: #666;
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+  }
+  .upload-area {
+    background: #fff;
+    border: 2px dashed #ccc;
+    border-radius: 12px;
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    margin-bottom: 1rem;
+  }
+  .upload-area:hover { border-color: #888; }
+  .upload-area.dragover {
+    border-color: #2563eb;
+    background: #eff6ff;
+  }
+  .upload-area.has-file {
+    border-style: solid;
+    border-color: #2563eb;
+    background: #f8faff;
+  }
+  .upload-icon {
+    font-size: 2rem;
+    margin-bottom: 0.75rem;
+    opacity: 0.4;
+  }
+  .upload-text {
+    font-size: 0.95rem;
+    color: #444;
+  }
+  .upload-text .browse {
+    color: #2563eb;
+    font-weight: 500;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .file-name {
+    font-weight: 500;
+    color: #1a1a1a;
+    font-size: 0.95rem;
+    word-break: break-all;
+  }
+  .file-size {
+    color: #888;
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
+  }
+  #file-input { display: none; }
+  .row {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  select {
+    flex: 1;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    background: #fff;
+    color: #1a1a1a;
+    cursor: pointer;
+    appearance: auto;
+  }
+  select:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+  }
+  .row input {
+    flex: 1;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: inherit;
+  }
+  .row input:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+  }
+  .btn {
+    padding: 0.6rem 1.5rem;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-primary {
+    background: #2563eb;
+    color: #fff;
+  }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-primary:disabled {
+    background: #93b4f5;
+    cursor: not-allowed;
+  }
+  .btn-secondary {
+    background: #e5e7eb;
+    color: #374151;
+  }
+  .btn-secondary:hover { background: #d1d5db; }
+  .status {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+    display: none;
+  }
+  .status.visible { display: block; }
+  .status.loading {
+    background: #eff6ff;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
+  }
+  .status.error {
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+  }
+  .result-card {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    padding: 1.25rem;
+    display: none;
+  }
+  .result-card.visible { display: block; }
+  .result-card .label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #888;
+    margin-bottom: 0.5rem;
+  }
+  .result-card .transcript {
+    font-size: 1.05rem;
+    line-height: 1.6;
+    margin-bottom: 1rem;
+    white-space: pre-wrap;
+  }
+  .result-meta {
+    display: flex;
+    gap: 1.5rem;
+    font-size: 0.8rem;
+    color: #666;
+    border-top: 1px solid #f0f0f0;
+    padding-top: 0.75rem;
+  }
+  .result-meta span { display: flex; gap: 0.3rem; }
+  .result-meta .val { color: #1a1a1a; font-weight: 500; }
+  .footer {
+    text-align: center;
+    font-size: 0.75rem;
+    color: #999;
+    margin-top: 2rem;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Speech to Text</h1>
+  <p class="subtitle">Upload audio and get a transcript via faster-whisper</p>
+
+  <div class="upload-area" id="drop-zone">
+    <div class="upload-icon">&#x1F50A;</div>
+    <div class="upload-text" id="upload-text">
+      Drag & drop an audio file here, or <span class="browse">browse</span>
+    </div>
+    <div class="file-info" id="file-info" style="display:none;">
+      <div class="file-name" id="file-name"></div>
+      <div class="file-size" id="file-size"></div>
+    </div>
+  </div>
+  <input type="file" id="file-input" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.webm,.wma">
+
+  <div class="row">
+    <select id="language">
+      <option value="">Auto-detect</option>
+      <option value="da">Dansk (Danish)</option>
+      <option value="de">Deutsch (German)</option>
+      <option value="en">English</option>
+      <option value="es">Español (Spanish)</option>
+      <option value="fr">Français (French)</option>
+      <option value="it">Italiano (Italian)</option>
+      <option value="ja">日本語 (Japanese)</option>
+      <option value="nl">Nederlands (Dutch)</option>
+      <option value="no">Norsk (Norwegian)</option>
+      <option value="pl">Polski (Polish)</option>
+      <option value="pt">Português (Portuguese)</option>
+      <option value="sv">Svenska (Swedish)</option>
+      <option value="zh">中文 (Chinese)</option>
+    </select>
+    <button class="btn btn-primary" id="transcribe-btn" disabled>Transcribe</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="result-card" id="result-card">
+    <div class="label">Transcript</div>
+    <div class="transcript" id="transcript-text"></div>
+    <div class="result-meta">
+      <span>Language: <span class="val" id="result-language">&mdash;</span></span>
+      <span>Duration: <span class="val" id="result-duration">&mdash;</span></span>
+      <span>Processed in: <span class="val" id="result-time">&mdash;</span></span>
+      <span>Speed: <span class="val" id="result-speed">&mdash;</span></span>
+    </div>
+  </div>
+
+  <div class="footer">Powered by faster-whisper &amp; Wyoming protocol</div>
+</div>
+
+<script>
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+const uploadText = document.getElementById('upload-text');
+const fileInfo = document.getElementById('file-info');
+const fileName = document.getElementById('file-name');
+const fileSize = document.getElementById('file-size');
+const transcribeBtn = document.getElementById('transcribe-btn');
+const statusEl = document.getElementById('status');
+const resultCard = document.getElementById('result-card');
+const transcriptText = document.getElementById('transcript-text');
+const resultLanguage = document.getElementById('result-language');
+const resultDuration = document.getElementById('result-duration');
+const resultTime = document.getElementById('result-time');
+const languageInput = document.getElementById('language');
+
+let selectedFile = null;
+
+function setStatus(msg, type) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status visible ' + type;
+}
+
+function hideStatus() {
+  statusEl.className = 'status';
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+function updateFileUI(file) {
+  if (file) {
+    selectedFile = file;
+    uploadText.style.display = 'none';
+    fileInfo.style.display = 'block';
+    fileName.textContent = file.name;
+    fileSize.textContent = formatSize(file.size);
+    dropZone.classList.add('has-file');
+    transcribeBtn.disabled = false;
+  } else {
+    selectedFile = null;
+    uploadText.style.display = 'block';
+    fileInfo.style.display = 'none';
+    dropZone.classList.remove('has-file');
+    transcribeBtn.disabled = true;
+  }
+}
+
+dropZone.addEventListener('click', () => fileInput.click());
+
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => {
+  dropZone.classList.remove('dragover');
+});
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const f = e.dataTransfer.files[0];
+  if (f) updateFileUI(f);
+});
+
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0];
+  if (f) updateFileUI(f);
+});
+
+transcribeBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+
+  hideStatus();
+  resultCard.classList.remove('visible');
+  transcribeBtn.disabled = true;
+  setStatus('Transcribing...', 'loading');
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+  if (languageInput.value.trim()) {
+    formData.append('language', languageInput.value.trim());
+  }
+
+  try {
+    const res = await fetch('/transcribe', { method: 'POST', body: formData });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || 'Server error');
+    }
+    const data = await res.json();
+    hideStatus();
+    transcriptText.textContent = data.text || '(empty)';
+    resultLanguage.textContent = data.language || '\u2014';
+    resultDuration.textContent = data.duration_seconds ? data.duration_seconds + 's' : '\u2014';
+    resultTime.textContent = data.processing_time_seconds ? data.processing_time_seconds + 's' : '\u2014';
+    const speedCell = document.getElementById('result-speed');
+    if (speedCell && data.speed) {
+      speedCell.textContent = data.speed;
+    }
+    resultCard.classList.add('visible');
+  } catch (err) {
+    setStatus('Error: ' + err.message, 'error');
+  } finally {
+    transcribeBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
