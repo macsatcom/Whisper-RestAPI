@@ -7,10 +7,12 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 import tempfile
+from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from wyoming_client import transcribe_stream
 
@@ -22,37 +24,75 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+class HealthResponse(BaseModel):
+    status: str
+    wyoming_host: str
+    wyoming_port: int
+
+
+class ModelInfo(BaseModel):
+    name: str
+    installed: bool
+
+
+class ModelsResponse(BaseModel):
+    wyoming_host: str
+    wyoming_port: int
+    models: list[ModelInfo]
+
+
+class TranscribeResponse(BaseModel):
+    text: str
+    language: Optional[str] = None
+    duration_seconds: float
+    processing_time_seconds: float
+    speed: str
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting whisper-api — Wyoming target: %s:%s", WYOMING_HOST, WYOMING_PORT)
     yield
 
 
-app = FastAPI(title="Whisper API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="Whisper API",
+    version="1.0.0",
+    lifespan=lifespan,
+    description="REST API bridge for faster-whisper via the Wyoming protocol. Upload audio files and receive transcriptions.",
+    openapi_tags=[
+        {"name": "UI", "description": "Web interface"},
+        {"name": "System", "description": "Health check and diagnostics"},
+        {"name": "Transcribe", "description": "Audio transcription"},
+    ],
+)
 
 static_dir = Path(__file__).parent / "static"
 static_dir.mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, summary="Web UI", tags=["UI"])
 async def index():
+    """Serves the drag-and-drop web interface for uploading audio files."""
     index_file = static_dir / "index.html"
     if not index_file.exists():
         return HTMLResponse("<h1>Whisper API</h1><p>Web UI not available.</p>")
     return HTMLResponse(index_file.read_text())
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse, summary="Health check", tags=["System"])
 async def health():
-    return {"status": "ok", "wyoming_host": WYOMING_HOST, "wyoming_port": WYOMING_PORT}
+    """Returns server status and Wyoming server configuration."""
+    return HealthResponse(status="ok", wyoming_host=WYOMING_HOST, wyoming_port=WYOMING_PORT)
 
 
-@app.get("/debug/models")
+@app.get("/debug/models", response_model=ModelsResponse, summary="List Wyoming models", tags=["System"])
 async def debug_models():
+    """Queries the Wyoming server for available ASR models and their installation status."""
     try:
         models = await query_wyoming_models()
-        return JSONResponse({"wyoming_host": WYOMING_HOST, "wyoming_port": WYOMING_PORT, "models": models})
+        return ModelsResponse(wyoming_host=WYOMING_HOST, wyoming_port=WYOMING_PORT, models=models)
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -71,11 +111,16 @@ def get_audio_duration(path: str) -> float:
     return float(data["format"]["duration"])
 
 
-@app.post("/transcribe")
+@app.post("/transcribe", response_model=TranscribeResponse, summary="Transcribe audio", tags=["Transcribe"])
 async def transcribe_endpoint(
     file: UploadFile = File(...),
     language: str = Form(""),
 ):
+    """Upload an audio file and receive a transcription.
+
+    Supported formats: MP3, WAV, FLAC, OGG, M4A, and most formats ffmpeg can read.
+    The file is converted to raw PCM (16 kHz, 16-bit, mono) and streamed to the Wyoming server.
+    """
     logger.info("transcribe request: language=%r, filename=%s", language, file.filename)
 
     t0 = time.time()
@@ -148,13 +193,13 @@ async def transcribe_endpoint(
     total_time = time.time() - t0
     speed_ratio = round(duration_seconds / total_time, 1) if total_time > 0 else 0
 
-    return JSONResponse({
-        "text": result.get("text", ""),
-        "language": result.get("language") or requested_lang,
-        "duration_seconds": round(duration_seconds, 2),
-        "processing_time_seconds": round(total_time, 2),
-        "speed": f"{speed_ratio}x",
-    })
+    return TranscribeResponse(
+        text=result.get("text", ""),
+        language=result.get("language") or requested_lang,
+        duration_seconds=round(duration_seconds, 2),
+        processing_time_seconds=round(total_time, 2),
+        speed=f"{speed_ratio}x",
+    )
 
 
 async def query_wyoming_models() -> list:

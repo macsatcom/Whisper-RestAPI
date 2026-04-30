@@ -50,45 +50,12 @@ volumes:
 
 ## API Reference
 
-### `POST /transcribe`
+See [docs/api.md](docs/api.md) for the full endpoint documentation with request/response schemas, status codes, and examples.
 
-Upload an audio file and receive transcription.
-
-**Request:** `multipart/form-data`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `file` | `File` | Audio file (MP3, WAV, FLAC, OGG, M4A, etc.) |
-| `language` | `string` | Language code (e.g. `da`, `en`, `de`). Optional — auto-detect if omitted. |
-
-**Response:**
-
-```json
-{
-  "text": "Det her er en service-meddelelse...",
-  "language": "da",
-  "duration_seconds": 62.26,
-  "processing_time_seconds": 5.08,
-  "speed": "12.3x"
-}
-```
-
-**Status codes:**
-- `200` — Success
-- `400` — Invalid or corrupted audio
-- `413` — File too large (max 200 MB)
-- `502` — Wyoming server unreachable or error
-- `504` — Wyoming server timeout
-
-### `GET /health`
-
-```json
-{"status":"ok","wyoming_host":"192.168.1.150","wyoming_port":10300}
-```
-
-### `GET /debug/models`
-
-Returns models installed on the Wyoming server.
+**OpenAPI (Swagger):**
+- [Swagger UI](http://localhost:8000/docs) — interactive API explorer
+- [ReDoc](http://localhost:8000/redoc) — alternative documentation view
+- [openapi.json](http://localhost:8000/openapi.json) — raw OpenAPI spec
 
 ## Web UI
 
